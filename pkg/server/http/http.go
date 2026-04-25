@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"goconv/pkg/log"
+	"github.com/goconv/goconv/pkg/log"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"

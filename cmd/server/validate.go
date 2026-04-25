@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"goconv/pkg/log"
+	"github.com/goconv/goconv/pkg/log"
 
 	"github.com/spf13/viper"
 	"go.uber.org/zap"

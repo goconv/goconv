@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"goconv/internal/service"
-	"goconv/pkg/config"
+	"github.com/goconv/goconv/internal/service"
+	"github.com/goconv/goconv/pkg/config"
 
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"

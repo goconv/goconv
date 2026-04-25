@@ -3,10 +3,10 @@ package server
 import (
 	"time"
 
-	"goconv/docs"
-	"goconv/internal/middleware"
-	"goconv/internal/router"
-	serverhttp "goconv/pkg/server/http"
+	"github.com/goconv/goconv/docs"
+	"github.com/goconv/goconv/internal/middleware"
+	"github.com/goconv/goconv/internal/router"
+	serverhttp "github.com/goconv/goconv/pkg/server/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"

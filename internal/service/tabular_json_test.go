@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	v1 "goconv/api/v1"
-	"goconv/pkg/config"
+	v1 "github.com/goconv/goconv/api/v1"
+	"github.com/goconv/goconv/pkg/config"
 
 	"github.com/xuri/excelize/v2"
 	"go.uber.org/zap"

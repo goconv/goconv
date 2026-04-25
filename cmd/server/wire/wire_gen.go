@@ -7,16 +7,16 @@
 package wire
 
 import (
+	"github.com/goconv/goconv/internal/handler"
+	"github.com/goconv/goconv/internal/router"
+	"github.com/goconv/goconv/internal/server"
+	"github.com/goconv/goconv/internal/service"
+	"github.com/goconv/goconv/pkg/app"
+	"github.com/goconv/goconv/pkg/log"
+	"github.com/goconv/goconv/pkg/server/http"
 	"github.com/google/wire"
 	"github.com/spf13/viper"
 	"go.uber.org/zap"
-	"goconv/internal/handler"
-	"goconv/internal/router"
-	"goconv/internal/server"
-	"goconv/internal/service"
-	"goconv/pkg/app"
-	"goconv/pkg/log"
-	"goconv/pkg/server/http"
 )
 
 // Injectors from wire.go:
@@ -60,7 +60,7 @@ var handlerSet = wire.NewSet(handler.NewHealthHandler, handler.NewConvertHandler
 var serverSet = wire.NewSet(server.NewHTTPServer)
 
 func newApp(httpServer *http.Server, janitor *service.RetentionJanitor) (*app.App, func(), error) {
-	return app.NewApp(app.WithServer(httpServer, janitor), app.WithName("goconv")), func() {}, nil
+	return app.NewApp(app.WithServer(httpServer, janitor), app.WithName("github.com/goconv/goconv")), func() {}, nil
 }
 
 func newZapLogger(logger *log.Logger) *zap.Logger {

@@ -12,7 +12,7 @@ import (
 var (
 	httpRequestsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
-			Namespace: "goconv",
+			Namespace: "github.com/goconv/goconv",
 			Subsystem: "http",
 			Name:      "requests_total",
 			Help:      "Total HTTP requests processed, labeled by method, route template, and status code.",
@@ -21,7 +21,7 @@ var (
 	)
 	httpRequestDuration = promauto.NewHistogramVec(
 		prometheus.HistogramOpts{
-			Namespace: "goconv",
+			Namespace: "github.com/goconv/goconv",
 			Subsystem: "http",
 			Name:      "request_duration_seconds",
 			Help:      "HTTP request latency in seconds.",
@@ -31,7 +31,7 @@ var (
 	)
 	httpRequestSize = promauto.NewHistogramVec(
 		prometheus.HistogramOpts{
-			Namespace: "goconv",
+			Namespace: "github.com/goconv/goconv",
 			Subsystem: "http",
 			Name:      "request_size_bytes",
 			Help:      "HTTP request body size in bytes.",

@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"goconv/internal/service"
+	"github.com/goconv/goconv/internal/service"
 
 	"github.com/gin-gonic/gin"
 )

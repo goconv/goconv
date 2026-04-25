@@ -4,13 +4,13 @@
 package wire
 
 import (
-	"goconv/internal/handler"
-	"goconv/internal/router"
-	"goconv/internal/server"
-	"goconv/internal/service"
-	"goconv/pkg/app"
-	"goconv/pkg/log"
-	serverhttp "goconv/pkg/server/http"
+	"github.com/goconv/goconv/internal/handler"
+	"github.com/goconv/goconv/internal/router"
+	"github.com/goconv/goconv/internal/server"
+	"github.com/goconv/goconv/internal/service"
+	"github.com/goconv/goconv/pkg/app"
+	"github.com/goconv/goconv/pkg/log"
+	serverhttp "github.com/goconv/goconv/pkg/server/http"
 
 	"github.com/google/wire"
 	"github.com/spf13/viper"
@@ -38,7 +38,7 @@ var serverSet = wire.NewSet(
 func newApp(httpServer *serverhttp.Server, janitor *service.RetentionJanitor) (*app.App, func(), error) {
 	return app.NewApp(
 		app.WithServer(httpServer, janitor),
-		app.WithName("goconv"),
+		app.WithName("github.com/goconv/goconv"),
 	), func() {}, nil
 }
 

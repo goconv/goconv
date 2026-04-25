@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	v1 "goconv/api/v1"
-	"goconv/pkg/config"
+	v1 "github.com/goconv/goconv/api/v1"
+	"github.com/goconv/goconv/pkg/config"
 
 	"go.uber.org/zap"
 )

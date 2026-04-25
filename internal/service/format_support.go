@@ -1,6 +1,6 @@
 package service
 
-import v1 "goconv/api/v1"
+import v1 "github.com/goconv/goconv/api/v1"
 
 // SupportedFormatsInfo returns both coarse category groupings and the exact
 // source->target mapping exposed by GET /v1/formats.

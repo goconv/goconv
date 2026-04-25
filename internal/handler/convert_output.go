@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	v1 "goconv/api/v1"
+	v1 "github.com/goconv/goconv/api/v1"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"

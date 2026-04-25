@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
-	wlog "goconv/pkg/log"
-	"goconv/pkg/server"
+	wlog "github.com/goconv/goconv/pkg/log"
+	"github.com/goconv/goconv/pkg/server"
 	"os"
 	"os/signal"
 	"syscall"

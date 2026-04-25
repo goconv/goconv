@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	v1 "goconv/api/v1"
-	"goconv/internal/middleware"
-	"goconv/pkg/config"
+	v1 "github.com/goconv/goconv/api/v1"
+	"github.com/goconv/goconv/internal/middleware"
+	"github.com/goconv/goconv/pkg/config"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"

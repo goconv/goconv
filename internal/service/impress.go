@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	v1 "goconv/api/v1"
+	v1 "github.com/goconv/goconv/api/v1"
 )
 
 var impressTargets = map[string]bool{

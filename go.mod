@@ -1,4 +1,4 @@
-module goconv
+module github.com/goconv/goconv
 
 go 1.26
 

@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	v1 "goconv/api/v1"
+	v1 "github.com/goconv/goconv/api/v1"
 
 	"github.com/xuri/excelize/v2"
 )

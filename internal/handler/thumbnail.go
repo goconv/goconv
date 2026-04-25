@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	v1 "goconv/api/v1"
-	"goconv/internal/service"
+	v1 "github.com/goconv/goconv/api/v1"
+	"github.com/goconv/goconv/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"goconv/pkg/log"
+	"github.com/goconv/goconv/pkg/log"
 
 	"github.com/duke-git/lancet/v2/cryptor"
 	"github.com/duke-git/lancet/v2/random"

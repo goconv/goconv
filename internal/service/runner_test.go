@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"goconv/pkg/config"
+	"github.com/goconv/goconv/pkg/config"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"

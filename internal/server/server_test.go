@@ -5,10 +5,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"goconv/internal/handler"
-	"goconv/internal/router"
-	"goconv/pkg/config"
-	"goconv/pkg/log"
+	"github.com/goconv/goconv/internal/handler"
+	"github.com/goconv/goconv/internal/router"
+	"github.com/goconv/goconv/pkg/config"
+	"github.com/goconv/goconv/pkg/log"
 
 	"go.uber.org/zap"
 )

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	v1 "goconv/api/v1"
+	v1 "github.com/goconv/goconv/api/v1"
 
 	"go.uber.org/zap"
 )

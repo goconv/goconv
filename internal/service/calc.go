@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	v1 "goconv/api/v1"
+	v1 "github.com/goconv/goconv/api/v1"
 )
 
 var calcTargets = map[string]bool{

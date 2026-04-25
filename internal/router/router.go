@@ -1,8 +1,8 @@
 package router
 
 import (
-	"goconv/internal/handler"
-	"goconv/pkg/log"
+	"github.com/goconv/goconv/internal/handler"
+	"github.com/goconv/goconv/pkg/log"
 
 	"github.com/spf13/viper"
 )

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	"goconv/cmd/server/wire"
-	"goconv/pkg/config"
-	"goconv/pkg/log"
+	"github.com/goconv/goconv/cmd/server/wire"
+	"github.com/goconv/goconv/pkg/config"
+	"github.com/goconv/goconv/pkg/log"
 
 	"go.uber.org/zap"
 )

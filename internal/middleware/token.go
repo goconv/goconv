@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	v1 "goconv/api/v1"
+	v1 "github.com/goconv/goconv/api/v1"
 
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
