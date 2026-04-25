@@ -1,0 +1,641 @@
+basePath: /
+definitions:
+  v1.AssetResponse:
+    properties:
+      content_type:
+        type: string
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  v1.AssetsResponse:
+    properties:
+      assets:
+        items:
+          $ref: '#/definitions/v1.AssetResponse'
+        type: array
+      url:
+        type: string
+    type: object
+  v1.CategoryInfo:
+    properties:
+      name:
+        type: string
+      sources:
+        items:
+          type: string
+        type: array
+      targets:
+        items:
+          type: string
+        type: array
+    type: object
+  v1.ContentResponse:
+    properties:
+      content_type:
+        type: string
+      format:
+        type: string
+      url:
+        type: string
+    type: object
+  v1.ConvertResponse:
+    properties:
+      assets:
+        items:
+          $ref: '#/definitions/v1.AssetResponse'
+        type: array
+      content_type:
+        type: string
+      format:
+        type: string
+      meta:
+        $ref: '#/definitions/v1.Meta'
+      url:
+        type: string
+    type: object
+  v1.FormatsInfo:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/v1.CategoryInfo'
+        type: array
+      formats:
+        items:
+          $ref: '#/definitions/v1.SourceFormatInfo'
+        type: array
+    type: object
+  v1.HealthResponse:
+    properties:
+      status:
+        type: string
+    type: object
+  v1.Meta:
+    properties:
+      duration_ms:
+        type: integer
+      quality:
+        type: string
+      source_format:
+        type: string
+    type: object
+  v1.ReadyzResponse:
+    properties:
+      checks:
+        additionalProperties:
+          type: string
+        type: object
+      status:
+        type: string
+    type: object
+  v1.Response:
+    properties:
+      code:
+        type: integer
+      data: {}
+      message:
+        type: string
+    type: object
+  v1.SourceFormatInfo:
+    properties:
+      category:
+        type: string
+      source:
+        type: string
+      targets:
+        items:
+          type: string
+        type: array
+    type: object
+  v1.ThumbnailResponse:
+    properties:
+      content_type:
+        type: string
+      format:
+        type: string
+      meta:
+        $ref: '#/definitions/v1.Meta'
+      url:
+        type: string
+    type: object
+host: localhost:8000
+info:
+  contact:
+    email: opensource@goconv.dev
+    name: GoConv
+    url: https://github.com/goconv/goconv
+  description: Headless document conversion API powered by LibreOffice, Pandoc, Poppler,
+    and Ghostscript.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  termsOfService: https://github.com/goconv/goconv
+  title: GoConv API
+  version: 1.0.0
+paths:
+  /v1/convert:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Convert an uploaded document or image into another supported format
+        and return a download URL for the generated artifact.
+      parameters:
+      - description: Source file
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Target format
+        in: formData
+        name: target_format
+        required: true
+        type: string
+      - description: Override source format
+        in: formData
+        name: source_format
+        type: string
+      - description: Bundle generated assets for HTML/XHTML outputs
+        in: formData
+        name: bundle_assets
+        type: boolean
+      - description: JSON encoded CSV options
+        in: formData
+        name: csv_options
+        type: string
+      - description: JSON encoded PDF options
+        in: formData
+        name: pdf_options
+        type: string
+      - description: JSON encoded image options
+        in: formData
+        name: image_options
+        type: string
+      - description: JSON encoded sheet selector
+        in: formData
+        name: sheet
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ConvertResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Convert file
+      tags:
+      - convert
+  /v1/formats:
+    get:
+      description: Return coarse category groupings plus the exact source->target
+        matrix.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.FormatsInfo'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: List supported formats
+      tags:
+      - formats
+  /v1/healthz:
+    get:
+      description: Liveness probe for the goconv service.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.HealthResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Health check
+      tags:
+      - health
+  /v1/outputs/{job}/{file}:
+    get:
+      description: Streams a file produced by an earlier conversion. The job identifier
+        is the basename of the path returned by other endpoints.
+      parameters:
+      - description: Job identifier
+        in: path
+        name: job
+        required: true
+        type: string
+      - description: Artifact file name
+        in: path
+        name: file
+        required: true
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Download a generated artifact
+      tags:
+      - outputs
+  /v1/pdf/compress:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Compress a PDF using the configured Ghostscript quality profile
+        and return a download URL for the compressed file.
+      parameters:
+      - description: PDF file
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: 'Compression quality: screen, ebook, printer, prepress'
+        in: formData
+        name: quality
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ContentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Compress PDF
+      tags:
+      - pdf
+  /v1/pdf/merge:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Merge multiple uploaded PDF files into a single PDF and return
+        a download URL for the resulting file.
+      parameters:
+      - description: PDF files uploaded with repeated files fields
+        in: formData
+        name: files
+        required: true
+        type: file
+      - description: Optional merge order, e.g. 2,0,1
+        in: formData
+        name: order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ContentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Merge PDFs
+      tags:
+      - pdf
+  /v1/pdf/pages:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Render selected PDF pages into images and return download URLs
+        for each rendered page.
+      parameters:
+      - description: PDF file
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Page selection, e.g. 1,3,5-7 or all
+        in: formData
+        name: pages
+        type: string
+      - description: Image format, e.g. png or jpg
+        in: formData
+        name: format
+        type: string
+      - description: Render DPI
+        in: formData
+        name: dpi
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AssetsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Render PDF pages
+      tags:
+      - pdf
+  /v1/pdf/split:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Split a PDF into multiple files by page ranges and return download
+        URLs for each produced file.
+      parameters:
+      - description: PDF file
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Page ranges, e.g. 1-3,4-6
+        in: formData
+        name: ranges
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.AssetsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Split PDF
+      tags:
+      - pdf
+  /v1/readyz:
+    get:
+      description: Readiness probe that verifies all required external binaries are
+        available.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReadyzResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ReadyzResponse'
+              type: object
+      security:
+      - ApiKeyAuth: []
+      summary: Readiness check
+      tags:
+      - health
+  /v1/thumbnail:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Generate a preview thumbnail for an uploaded file and return a
+        download URL for the generated image.
+      parameters:
+      - description: Source file
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Thumbnail format, e.g. png or jpg
+        in: formData
+        name: format
+        type: string
+      - description: Target width
+        in: formData
+        name: width
+        type: integer
+      - description: Target height
+        in: formData
+        name: height
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/v1.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/v1.ThumbnailResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/v1.Response'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/v1.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: Generate thumbnail
+      tags:
+      - thumbnail
+securityDefinitions:
+  ApiKeyAuth:
+    description: Set this header when token auth is enabled.
+    in: header
+    name: X-Internal-Token
+    type: apiKey
+swagger: "2.0"

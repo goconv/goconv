@@ -1,0 +1,17 @@
+FROM alpine:3.20
+
+RUN apk add --no-cache \
+      libreoffice-common libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw \
+      libreoffice-lang-zh_cn libreoffice-lang-zh_tw libreoffice-lang-ja libreoffice-lang-ko \
+      font-noto-cjk font-noto-emoji ttf-dejavu \
+      poppler-utils \
+      pandoc \
+      ghostscript \
+      tzdata \
+      wget && \
+    cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+    echo "Asia/Shanghai" > /etc/timezone
+
+ENV SAL_USE_VCLPLUGIN=svp
+
+WORKDIR /app

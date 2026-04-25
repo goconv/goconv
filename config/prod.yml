@@ -1,0 +1,67 @@
+http:
+  host: 0.0.0.0
+  port: 8000
+  shutdown_timeout: 30s
+  # Set to the externally visible base URL when running behind a reverse
+  # proxy or load balancer so download links returned by the API are
+  # resolvable by clients. Example: "https://goconv.example.com".
+  public_url: ${GOCONV_PUBLIC_URL}
+
+cors:
+  allowed_origins: []
+  allow_credentials: false
+  allowed_methods: ["GET", "POST", "OPTIONS"]
+  allowed_headers: ["Content-Type", "X-Internal-Token", "Authorization"]
+
+runtime:
+  mode: local
+  docker:
+    bin: "docker"
+    image: "goconv-tools:latest"
+    extra_args: []
+
+libreoffice:
+  bin: ""
+  max_concurrency: 4
+  queue_mode: wait
+  queue_timeout: 30s
+  exec_timeout: 120s
+  tmp_dir: ""
+
+pandoc:
+  bin: ""
+  exec_timeout: 60s
+
+pdftools:
+  pdftoppm_bin: ""
+  pdftohtml_bin: ""
+  ghostscript_bin: ""
+  default_image_dpi: 150
+
+limits:
+  max_file_size: 104857600
+
+auth:
+  token: ${GOCONV_TOKEN}
+
+features:
+  enable_markdown: true
+  enable_pdf_raster: true
+  enable_pdf_manipulate: true
+  enable_thumbnail: true
+
+log:
+  log_level: debug
+  mode: both               #  file or console or both
+  encoding: console           # json or console
+  log_file_name: "./storage/logs/server.log"
+  max_backups: 30
+  max_age: 7
+  max_size: 1024
+  compress: true
+
+storage:
+  output_dir: "./storage/outputs"
+  retention:
+    ttl: 24h
+    sweep_interval: 15m

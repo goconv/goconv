@@ -1,0 +1,6 @@
+.git
+bin
+tmp
+storage
+coverage.out
+coverage.html

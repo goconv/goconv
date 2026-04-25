@@ -1,0 +1,11 @@
+Open test fixtures used by unit tests:
+
+1. testdata/calc/excelize-book1.xlsx
+   Source: https://raw.githubusercontent.com/qax-os/excelize/master/test/Book1.xlsx
+   Upstream project: qax-os/excelize
+   License: BSD-3-Clause
+
+2. testdata/pdf/pdfjs-contentstream-nocycle.pdf
+   Source: https://raw.githubusercontent.com/mozilla/pdf.js/master/test/pdfs/ContentStreamNoCycleType3insideType3.pdf
+   Upstream project: mozilla/pdf.js
+   License: Apache-2.0

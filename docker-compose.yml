@@ -1,0 +1,32 @@
+services:
+  goconv:
+    image: goconv:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        TOOLS_IMAGE: goconv-tools:latest
+    container_name: goconv
+    restart: unless-stopped
+    ports:
+      - "${GOCONV_PORT:-8000}:8000"
+    environment:
+      GOCONV_TOKEN: ${GOCONV_TOKEN:-}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./storage:/app/storage
+      - ./config:/app/config:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/v1/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+        reservations:
+          cpus: "0.5"
+          memory: 512M

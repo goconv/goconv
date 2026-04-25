@@ -1,0 +1,155 @@
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	v1 "goconv/api/v1"
+	"goconv/pkg/config"
+
+	"github.com/spf13/viper"
+	"go.uber.org/zap"
+)
+
+func newTestConverterService(cfg *viper.Viper) *ConverterService {
+	if cfg.GetInt("libreoffice.max_concurrency") == 0 {
+		cfg.Set("libreoffice.max_concurrency", 1)
+	}
+	maxConcurrency := cfg.GetInt("libreoffice.max_concurrency")
+	return &ConverterService{
+		cfg:    cfg,
+		sem:    make(chan struct{}, maxConcurrency),
+		logger: zap.NewNop(),
+	}
+}
+
+func TestAcquireSemRejectModeQueueFull(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.DefaultConfig()
+	cfg.Set("libreoffice.queue_mode", "reject")
+	cfg.Set("libreoffice.max_concurrency", 1)
+	svc := newTestConverterService(cfg)
+	svc.sem <- struct{}{}
+
+	err := svc.acquireSem(context.Background())
+	if err == nil {
+		t.Fatal("expected queue full error")
+	}
+	ce, ok := err.(*ConvertError)
+	if !ok || ce.Code != v1.ErrQueueFull {
+		t.Fatalf("acquireSem error = %#v, want queue full ConvertError", err)
+	}
+}
+
+func TestAcquireSemWaitModeTimeout(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.DefaultConfig()
+	cfg.Set("libreoffice.queue_mode", "wait")
+	cfg.Set("libreoffice.max_concurrency", 1)
+	cfg.Set("libreoffice.queue_timeout", 10*time.Millisecond)
+	svc := newTestConverterService(cfg)
+	svc.sem <- struct{}{}
+
+	err := svc.acquireSem(context.Background())
+	if err == nil {
+		t.Fatal("expected timeout error")
+	}
+	ce, ok := err.(*ConvertError)
+	if !ok || ce.Code != v1.ErrQueueFull {
+		t.Fatalf("acquireSem error = %#v, want queue full ConvertError", err)
+	}
+}
+
+func TestAcquireSemCanceledContext(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.DefaultConfig()
+	cfg.Set("libreoffice.max_concurrency", 1)
+	cfg.Set("libreoffice.queue_timeout", time.Second)
+	svc := newTestConverterService(cfg)
+	svc.sem <- struct{}{}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := svc.acquireSem(ctx)
+	if err == nil {
+		t.Fatal("expected canceled error")
+	}
+	ce, ok := err.(*ConvertError)
+	if !ok || ce.Code != v1.ErrConvertTimeout {
+		t.Fatalf("acquireSem error = %#v, want convert timeout", err)
+	}
+}
+
+func TestConvertRejectsSameFormat(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestConverterService(config.DefaultConfig())
+
+	_, err := svc.Convert(context.Background(), []byte("hello"), "note.txt", &v1.ConvertRequest{TargetFormat: "txt"}, t.TempDir())
+	if err == nil {
+		t.Fatal("expected same-format error")
+	}
+	ce, ok := err.(*ConvertError)
+	if !ok || ce.Code != v1.ErrInvalidRequest {
+		t.Fatalf("Convert error = %#v, want invalid request", err)
+	}
+}
+
+func TestConvertRejectsUnknownSourceFormat(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestConverterService(config.DefaultConfig())
+
+	_, err := svc.Convert(context.Background(), []byte("hello"), "note.unknown", &v1.ConvertRequest{TargetFormat: "pdf"}, t.TempDir())
+	if err == nil {
+		t.Fatal("expected unsupported conversion error")
+	}
+	ce, ok := err.(*ConvertError)
+	if !ok || ce.Code != v1.ErrUnsupportedConversion {
+		t.Fatalf("Convert error = %#v, want unsupported conversion", err)
+	}
+}
+
+func TestIsImageTargetAndConvertError(t *testing.T) {
+	t.Parallel()
+
+	if !isImageTarget("png") || !isImageTarget("jpeg") || isImageTarget("pdf") {
+		t.Fatal("isImageTarget returned unexpected values")
+	}
+
+	ce := &ConvertError{Code: v1.ErrInvalidRequest, Msg: "broken"}
+	if got := ce.Error(); got != "broken" {
+		t.Fatalf("ConvertError.Error() = %q, want %q", got, "broken")
+	}
+	if got := ce.ResponseCode(); got != v1.CodeFor(v1.ErrInvalidRequest) {
+		t.Fatalf("ConvertError.ResponseCode() = %d, want %d", got, v1.CodeFor(v1.ErrInvalidRequest))
+	}
+}
+
+func TestCanBridgeViaHTML(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		source string
+		target string
+		want   bool
+	}{
+		{source: "xls", target: "docx", want: true},
+		{source: "docx", target: "xlsx", want: true},
+		{source: "pptx", target: "docx", want: true},
+		{source: "png", target: "docx", want: false},
+		{source: "pdf", target: "docx", want: false},
+		{source: "docx", target: "pdf", want: false},
+	}
+
+	for _, tt := range tests {
+		if got := canBridgeViaHTML(tt.source, tt.target); got != tt.want {
+			t.Fatalf("canBridgeViaHTML(%q, %q) = %v, want %v", tt.source, tt.target, got, tt.want)
+		}
+	}
+}

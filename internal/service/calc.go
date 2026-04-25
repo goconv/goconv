@@ -1,0 +1,178 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+
+	v1 "goconv/api/v1"
+)
+
+var calcTargets = map[string]bool{
+	"xlsx": true, "xls": true, "xlsm": true, "ods": true,
+	"csv": true, "tsv": true, "json": true,
+	"html": true, "pdf": true,
+	"png": true, "jpg": true, "jpeg": true,
+}
+
+func (s *ConverterService) convertCalc(ctx context.Context, fileData []byte, source, target string, req *v1.ConvertRequest, outDir, stem string) (*v1.ConvertResult, error) {
+	if req == nil {
+		req = &v1.ConvertRequest{}
+	}
+	if !calcTargets[target] {
+		return nil, &ConvertError{Code: v1.ErrUnsupportedConversion, Msg: "calc cannot convert to " + target}
+	}
+
+	if source == "json" {
+		return s.convertFromJSON(ctx, fileData, target, req, outDir, stem)
+	}
+	if target == "json" {
+		return s.convertCalcToJSON(ctx, fileData, source, req, outDir, stem)
+	}
+
+	if isImageTarget(target) {
+		return s.convertToImage(ctx, fileData, source, target, CategoryCalc, req, outDir, stem)
+	}
+
+	if IsCSVTarget(target) && req.CSVOptions != nil && req.CSVOptions.SplitSheets {
+		return s.calcSplitSheets(ctx, fileData, source, target, req, outDir, stem)
+	}
+
+	var filter string
+	if IsCSVTarget(target) {
+		if target == "tsv" {
+			enc := "76"
+			if req.CSVOptions != nil && req.CSVOptions.Encoding != "" {
+				enc = req.CSVOptions.Encoding
+			}
+			filter = BuildTSVFilter(enc)
+		} else {
+			delim := ","
+			quote := "\""
+			enc := "76"
+			if req.CSVOptions != nil {
+				if req.CSVOptions.Delimiter != "" {
+					delim = req.CSVOptions.Delimiter
+				}
+				if req.CSVOptions.Quote != "" {
+					quote = req.CSVOptions.Quote
+				}
+				if req.CSVOptions.Encoding != "" {
+					enc = req.CSVOptions.Encoding
+				}
+			}
+			filter = BuildCSVFilter(delim, quote, enc)
+		}
+	} else {
+		var ok bool
+		filter, ok = GetFilter(CategoryCalc, target)
+		if !ok {
+			return nil, &ConvertError{Code: v1.ErrUnsupportedConversion, Msg: "no calc filter for " + target}
+		}
+	}
+
+	bundleAssets := req.BundleAssets
+	if target == "html" {
+		bundleAssets = true
+	}
+	return s.loConvert(ctx, fileData, source, target, filter, outDir, stem, bundleAssets)
+}
+
+// calcSplitSheets splits xlsx into per-sheet files, then converts each to CSV/TSV.
+func (s *ConverterService) calcSplitSheets(ctx context.Context, fileData []byte, source, target string, req *v1.ConvertRequest, outDir, stem string) (*v1.ConvertResult, error) {
+	if source != "xlsx" && source != "xlsm" && source != "xls" {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "split_sheets only supported for xlsx/xlsm/xls source"}
+	}
+
+	tmpDir, err := NewWorkDir(s.cfg.GetString("libreoffice.tmp_dir"))
+	if err != nil {
+		return nil, &ConvertError{Code: v1.ErrInternal, Msg: err.Error()}
+	}
+	defer mustRemoveAll(tmpDir)
+
+	inputPath := filepath.Join(tmpDir, "input."+source)
+	if err := os.WriteFile(inputPath, fileData, 0o600); err != nil {
+		return nil, &ConvertError{Code: v1.ErrInternal, Msg: err.Error()}
+	}
+
+	sheetsDir := filepath.Join(tmpDir, "sheets")
+	sheetFiles, err := SplitXlsxSheets(inputPath, sheetsDir)
+	if err != nil {
+		return nil, &ConvertError{Code: v1.ErrConvertFailed, Msg: fmt.Sprintf("split sheets: %v", err)}
+	}
+
+	ct := "text/csv; charset=utf-8"
+	if target == "tsv" {
+		ct = "text/tab-separated-values; charset=utf-8"
+	}
+
+	var filter string
+	if target == "tsv" {
+		enc := "76"
+		if req != nil && req.CSVOptions != nil && req.CSVOptions.Encoding != "" {
+			enc = req.CSVOptions.Encoding
+		}
+		filter = BuildTSVFilter(enc)
+	} else {
+		delim := ","
+		quote := "\""
+		enc := "76"
+		if req != nil && req.CSVOptions != nil {
+			if req.CSVOptions.Delimiter != "" {
+				delim = req.CSVOptions.Delimiter
+			}
+			if req.CSVOptions.Quote != "" {
+				quote = req.CSVOptions.Quote
+			}
+			if req.CSVOptions.Encoding != "" {
+				enc = req.CSVOptions.Encoding
+			}
+		}
+		filter = BuildCSVFilter(delim, quote, enc)
+	}
+
+	var assets []v1.Asset
+	sheetNames := make([]string, 0, len(sheetFiles))
+	for name := range sheetFiles {
+		sheetNames = append(sheetNames, name)
+	}
+	sort.Strings(sheetNames)
+	for _, sheetName := range sheetNames {
+		sheetPath := sheetFiles[sheetName]
+		sheetData, readErr := os.ReadFile(sheetPath)
+		if readErr != nil {
+			continue
+		}
+
+		loResult, loErr := s.lo.Convert(ctx, sheetData, "xlsx", filter)
+		if loErr != nil {
+			continue
+		}
+		finalName := sanitizeOutputName(sheetName) + "." + target
+		finalPath, pErr := promoteFile(loResult.MainFile, outDir, finalName)
+		loResult.Cleanup()
+		if pErr != nil {
+			continue
+		}
+
+		assets = append(assets, v1.Asset{
+			Name:        filepath.Base(finalPath),
+			ContentType: ct,
+			Path:        finalPath,
+		})
+	}
+
+	if len(assets) == 0 {
+		return nil, &ConvertError{Code: v1.ErrConvertFailed, Msg: "no sheets were converted"}
+	}
+
+	return &v1.ConvertResult{
+		Format:      target,
+		Path:        assets[0].Path,
+		ContentType: ct,
+		Assets:      assets,
+		Meta:        v1.Meta{Quality: "lossless"},
+	}, nil
+}
