@@ -52,6 +52,9 @@ func TestClientConvertSendsMultipartAndParsesResponse(t *testing.T) {
 		if !strings.Contains(r.FormValue("image_options"), `"dpi":300`) {
 			t.Fatalf("image_options = %q", r.FormValue("image_options"))
 		}
+		if !strings.Contains(r.FormValue("image_options"), `"page_mode":"split"`) {
+			t.Fatalf("image_options page_mode = %q", r.FormValue("image_options"))
+		}
 		if !strings.Contains(r.FormValue("sheet"), `"name":"Sheet2"`) {
 			t.Fatalf("sheet = %q", r.FormValue("sheet"))
 		}
@@ -73,7 +76,7 @@ func TestClientConvertSendsMultipartAndParsesResponse(t *testing.T) {
 		BundleAssets: true,
 		CSVOptions:   &CSVOptions{Delimiter: ";"},
 		PDFOptions:   &PDFOptions{Quality: "ebook"},
-		ImageOptions: &ImageOptions{DPI: 300},
+		ImageOptions: &ImageOptions{DPI: 300, PageMode: "split"},
 		Sheet:        &SheetSelector{Name: "Sheet2"},
 	})
 	if err != nil {
@@ -413,8 +416,13 @@ func TestFormatsInfoHelpers(t *testing.T) {
 	if len(targets) != 2 || targets[0] != "pdf" || targets[1] != "html" {
 		t.Fatalf("TargetsFor = %+v", targets)
 	}
-	if !info.Supports("docx", "pdf") || info.Supports("docx", "xlsx") {
+	if !info.Supports("docx", "pdf") || !info.Supports(" .DOCX ", ".PDF") || info.Supports("docx", "xlsx") {
 		t.Fatalf("Supports returned unexpected values")
+	}
+
+	imageInfo := FormatsInfo{Formats: []SourceFormatInfo{{Source: "jpg", Targets: []string{"png"}}}}
+	if !imageInfo.Supports("jpeg", "PNG") {
+		t.Fatal("Supports should normalize the jpeg alias and case")
 	}
 
 	targets[0] = "mutated"

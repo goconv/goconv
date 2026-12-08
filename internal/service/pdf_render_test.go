@@ -25,3 +25,24 @@ func TestParsePages(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePagesStrict(t *testing.T) {
+	t.Parallel()
+
+	got, err := ParsePagesStrict("3,1-2,2", 3)
+	if err != nil {
+		t.Fatalf("ParsePagesStrict valid selection: %v", err)
+	}
+	if want := []int{3, 1, 2}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParsePagesStrict = %v, want %v", got, want)
+	}
+
+	for _, spec := range []string{"0", "1,,2", "3-1", "1-nope", "1-2-3"} {
+		if _, err := ParsePagesStrict(spec, 0); err == nil {
+			t.Errorf("ParsePagesStrict(%q) unexpectedly succeeded", spec)
+		}
+	}
+	if _, err := ParsePagesStrict("4", 3); err == nil {
+		t.Error("ParsePagesStrict accepted a page beyond totalPages")
+	}
+}

@@ -54,7 +54,12 @@ func (h *PDFHandler) Pages(c *gin.Context) {
 	format := c.DefaultPostForm("format", "png")
 	dpi := 0
 	if d := c.PostForm("dpi"); d != "" {
-		dpi, _ = strconv.Atoi(d)
+		var parseErr error
+		dpi, parseErr = strconv.Atoi(strings.TrimSpace(d))
+		if parseErr != nil || dpi < 0 {
+			respondError(c, v1.ErrInvalidRequest, "invalid 'dpi'", "")
+			return
+		}
 	}
 
 	req := &v1.PDFPagesRequest{
@@ -173,16 +178,26 @@ func (h *PDFHandler) Merge(c *gin.Context) {
 	}
 	if order != "" {
 		parts := strings.Split(order, ",")
+		if len(parts) != len(files) {
+			respondError(c, v1.ErrInvalidRequest, "merge order must contain every file exactly once", "")
+			return
+		}
 		newIndices := make([]int, 0, len(parts))
+		seen := make(map[int]struct{}, len(parts))
 		for _, p := range parts {
 			idx, err := strconv.Atoi(strings.TrimSpace(p))
-			if err == nil && idx >= 0 && idx < len(files) {
-				newIndices = append(newIndices, idx)
+			if err != nil || idx < 0 || idx >= len(files) {
+				respondError(c, v1.ErrInvalidRequest, "merge order contains an invalid file index", "")
+				return
 			}
+			if _, duplicate := seen[idx]; duplicate {
+				respondError(c, v1.ErrInvalidRequest, "merge order contains a duplicate file index", "")
+				return
+			}
+			seen[idx] = struct{}{}
+			newIndices = append(newIndices, idx)
 		}
-		if len(newIndices) == len(files) {
-			indices = newIndices
-		}
+		indices = newIndices
 	}
 
 	var pdfDatas [][]byte

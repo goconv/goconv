@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	v1 "github.com/goconv/goconv/api/v1"
 	"go.uber.org/zap"
 )
 
@@ -71,18 +73,21 @@ type Asset struct {
 	Path        string
 }
 
+var errPDFPageOutOfRange = errors.New("PDF page outside document")
+
 // RenderPages renders the requested PDF pages to images inside outDir.
 func (t *PDFTools) RenderPages(ctx context.Context, pdfData []byte, pages []int, dpi int, format, outDir string) ([]Asset, error) {
 	dpi = clampDPI(dpi, t.defaultDPI)
+	if len(pages) == 0 {
+		return nil, fmt.Errorf("no pages requested")
+	}
 	if len(pages) > MaxPagesPerRequest {
 		pages = pages[:MaxPagesPerRequest]
 	}
-	if format == "" {
-		format = "png"
-	}
-	format = strings.ToLower(format)
-	if format == "jpeg" {
-		format = "jpg"
+	var err error
+	format, err = normalizeRenderFormat(format)
+	if err != nil {
+		return nil, err
 	}
 
 	workDir, err := NewWorkDir(t.tmpDir)
@@ -119,10 +124,6 @@ func (t *PDFTools) RenderPages(ctx context.Context, pdfData []byte, pages []int,
 			args = append(args, "-png")
 		case "jpg":
 			args = append(args, "-jpeg")
-		default:
-			args = append(args, "-png")
-			format = "png"
-			ct = "image/png"
 		}
 		args = append(args, pdfPath, outPrefix)
 
@@ -132,25 +133,22 @@ func (t *PDFTools) RenderPages(ctx context.Context, pdfData []byte, pages []int,
 			Dir:  workDir,
 		})
 		if err != nil {
-			t.logger.Warn("pdftoppm failed",
-				zap.Int("page", page),
-				zap.Error(err),
-				zap.String("stderr", commandOutputSnippet(result)),
-			)
-			continue
+			details := commandOutputSnippet(result)
+			if strings.Contains(details, "Wrong page range given:") {
+				return nil, fmt.Errorf("%w: page %d", errPDFPageOutOfRange, page)
+			}
+			return nil, fmt.Errorf("render PDF page %d: %w (%s)", page, err, details)
 		}
 
-		matches, _ := filepath.Glob(outPrefix + "*")
+		matches, _ := filepath.Glob(outPrefix + "-*")
+		if len(matches) == 0 {
+			return nil, fmt.Errorf("no image produced for PDF page %d", page)
+		}
 		for _, match := range matches {
 			finalName := fmt.Sprintf("page-%d.%s", page, format)
 			finalPath, err := promoteFile(match, outDir, finalName)
 			if err != nil {
-				t.logger.Warn("promote page image",
-					zap.Int("page", page),
-					zap.String("src", match),
-					zap.Error(err),
-				)
-				continue
+				return nil, fmt.Errorf("save PDF page %d: %w", page, err)
 			}
 			assets = append(assets, Asset{
 				Name:        filepath.Base(finalPath),
@@ -171,12 +169,10 @@ var pdftoppmPageNumRE = regexp.MustCompile(`-(\d+)\.[^.]+$`)
 // invocation. Files are returned sorted ascending by page number.
 func (t *PDFTools) RenderAllPages(ctx context.Context, pdfData []byte, dpi int, format, outDir string) ([]Asset, error) {
 	dpi = clampDPI(dpi, t.defaultDPI)
-	if format == "" {
-		format = "png"
-	}
-	format = strings.ToLower(format)
-	if format == "jpeg" {
-		format = "jpg"
+	var err error
+	format, err = normalizeRenderFormat(format)
+	if err != nil {
+		return nil, err
 	}
 
 	workDir, err := NewWorkDir(t.tmpDir)
@@ -207,10 +203,6 @@ func (t *PDFTools) RenderAllPages(ctx context.Context, pdfData []byte, dpi int, 
 		args = append(args, "-png")
 	case "jpg":
 		args = append(args, "-jpeg")
-	default:
-		args = append(args, "-png")
-		format = "png"
-		ct = "image/png"
 	}
 	args = append(args, pdfPath, outPrefix)
 
@@ -268,6 +260,17 @@ func (t *PDFTools) RenderAllPages(ctx context.Context, pdfData []byte, dpi int, 
 	}
 
 	return assets, nil
+}
+
+func normalizeRenderFormat(format string) (string, error) {
+	format = normalizeFormatExt(format)
+	if format == "" {
+		return "png", nil
+	}
+	if format != "png" && format != "jpg" {
+		return "", fmt.Errorf("unsupported image format %q (expected png or jpg)", format)
+	}
+	return format, nil
 }
 
 // ConvertToHTML converts a PDF to HTML inside outDir. Returns the HTML path
@@ -355,6 +358,27 @@ func (t *PDFTools) SplitPDF(ctx context.Context, pdfData []byte, ranges, outDir 
 		return nil, fmt.Errorf("write pdf: %w", err)
 	}
 
+	pageCountResult, err := t.runner.Run(ctx, CommandSpec{
+		Bin: t.gsBin,
+		Args: []string{
+			"-q", "-dNODISPLAY", "-dBATCH",
+			"--permit-file-read=" + pdfPath,
+			"-sInputFile=" + pdfPath,
+			"-c", "InputFile (r) file runpdfbegin pdfpagecount =",
+		},
+		Dir: workDir,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read PDF page count: %w (%s)", err, commandOutputSnippet(pageCountResult))
+	}
+	pageCount, err := strconv.Atoi(strings.TrimSpace(string(pageCountResult.Stdout)))
+	if err != nil || pageCount < 1 {
+		return nil, fmt.Errorf("could not determine PDF page count")
+	}
+	if _, err := ParsePagesStrict(ranges, pageCount); err != nil {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: err.Error()}
+	}
+
 	rangeList := strings.Split(ranges, ",")
 	var assets []Asset
 
@@ -395,18 +419,13 @@ func (t *PDFTools) SplitPDF(ctx context.Context, pdfData []byte, ranges, outDir 
 			Dir: workDir,
 		})
 		if err != nil {
-			t.logger.Warn("gs split failed",
-				zap.String("range", r),
-				zap.Error(err),
-				zap.String("stderr", commandOutputSnippet(result)),
-			)
-			continue
+			return nil, fmt.Errorf("split PDF range %s: %w (%s)", r, err, commandOutputSnippet(result))
 		}
 
 		finalName := fmt.Sprintf("pages_%s.pdf", strings.ReplaceAll(r, "-", "_"))
 		finalPath, err := promoteFile(outPath, outDir, finalName)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("save PDF range %s: %w", r, err)
 		}
 		assets = append(assets, Asset{
 			Name:        filepath.Base(finalPath),
@@ -547,10 +566,13 @@ func ParsePages(spec string, totalPages int) []int {
 			if errS != nil || errE != nil || start < 1 || end < start {
 				continue
 			}
-			for p := start; p <= end; p++ {
+			for p := start; ; p++ {
 				pages = append(pages, p)
 				if len(pages) >= MaxPagesPerRequest {
 					return pages
+				}
+				if p == end {
+					break
 				}
 			}
 		} else {
@@ -565,4 +587,77 @@ func ParsePages(spec string, totalPages int) []int {
 		}
 	}
 	return pages
+}
+
+// ParsePagesStrict parses the same syntax as ParsePages but rejects malformed
+// tokens and oversized selections instead of silently skipping or truncating
+// them. Duplicate pages are returned once, preserving first-seen order.
+func ParsePagesStrict(spec string, totalPages int) ([]int, error) {
+	spec = strings.TrimSpace(spec)
+	if spec == "" || spec == "all" {
+		if totalPages <= 0 {
+			return nil, nil
+		}
+		if totalPages > MaxPagesPerRequest {
+			return nil, fmt.Errorf("page selection exceeds maximum of %d pages", MaxPagesPerRequest)
+		}
+		pages := make([]int, totalPages)
+		for i := range pages {
+			pages[i] = i + 1
+		}
+		return pages, nil
+	}
+
+	pages := make([]int, 0)
+	seen := make(map[int]struct{})
+	appendPage := func(page int) error {
+		if totalPages > 0 && page > totalPages {
+			return fmt.Errorf("page %d exceeds document page count %d", page, totalPages)
+		}
+		if _, exists := seen[page]; exists {
+			return nil
+		}
+		if len(pages) >= MaxPagesPerRequest {
+			return fmt.Errorf("page selection exceeds maximum of %d pages", MaxPagesPerRequest)
+		}
+		seen[page] = struct{}{}
+		pages = append(pages, page)
+		return nil
+	}
+
+	for _, rawPart := range strings.Split(spec, ",") {
+		part := strings.TrimSpace(rawPart)
+		if part == "" {
+			return nil, fmt.Errorf("empty page token")
+		}
+		if strings.Count(part, "-") > 1 {
+			return nil, fmt.Errorf("invalid page range %q", part)
+		}
+		if strings.Contains(part, "-") {
+			bounds := strings.SplitN(part, "-", 2)
+			start, errS := strconv.Atoi(strings.TrimSpace(bounds[0]))
+			end, errE := strconv.Atoi(strings.TrimSpace(bounds[1]))
+			if errS != nil || errE != nil || start < 1 || end < start {
+				return nil, fmt.Errorf("invalid page range %q", part)
+			}
+			for page := start; ; page++ {
+				if err := appendPage(page); err != nil {
+					return nil, err
+				}
+				if page == end {
+					break
+				}
+			}
+			continue
+		}
+
+		page, err := strconv.Atoi(part)
+		if err != nil || page < 1 {
+			return nil, fmt.Errorf("invalid page %q", part)
+		}
+		if err := appendPage(page); err != nil {
+			return nil, err
+		}
+	}
+	return pages, nil
 }

@@ -34,6 +34,10 @@ type LOConvertResult struct {
 
 // Convert runs soffice --convert-to with an isolated profile.
 func (lo *LibreOffice) Convert(ctx context.Context, inputData []byte, inputExt, filter string) (*LOConvertResult, error) {
+	return lo.convert(ctx, inputData, inputExt, filter, "")
+}
+
+func (lo *LibreOffice) convert(ctx context.Context, inputData []byte, inputExt, filter, inputFilter string) (*LOConvertResult, error) {
 	start := time.Now()
 
 	profile, err := NewProfile(lo.tmpDir)
@@ -53,6 +57,12 @@ func (lo *LibreOffice) Convert(ctx context.Context, inputData []byte, inputExt, 
 		os.RemoveAll(workDir)
 		return nil, fmt.Errorf("write input file: %w", err)
 	}
+	outputDir := filepath.Join(workDir, "output")
+	if err := os.Mkdir(outputDir, 0o700); err != nil {
+		profile.Cleanup()
+		os.RemoveAll(workDir)
+		return nil, fmt.Errorf("create output directory: %w", err)
+	}
 
 	timeout := lo.timeout
 	if timeout == 0 {
@@ -61,15 +71,14 @@ func (lo *LibreOffice) Convert(ctx context.Context, inputData []byte, inputExt, 
 	execCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	args := []string{"--headless", profile.UserInstallationArg()}
+	if inputFilter != "" {
+		args = append(args, "--infilter="+inputFilter)
+	}
+	args = append(args, "--convert-to", filter, "--outdir", outputDir, inputPath)
 	cmdResult, err := lo.runner.Run(execCtx, CommandSpec{
-		Bin: lo.bin,
-		Args: []string{
-			"--headless",
-			profile.UserInstallationArg(),
-			"--convert-to", filter,
-			"--outdir", workDir,
-			inputPath,
-		},
+		Bin:    lo.bin,
+		Args:   args,
 		Dir:    workDir,
 		Mounts: []string{profile.Dir},
 	})
@@ -95,24 +104,22 @@ func (lo *LibreOffice) Convert(ctx context.Context, inputData []byte, inputExt, 
 		return nil, fmt.Errorf("soffice failed: %w (%s)", err, stderrSnippet)
 	}
 
-	// Find output files (everything except input)
-	entries, _ := os.ReadDir(workDir)
+	entries, _ := os.ReadDir(outputDir)
 	result := &LOConvertResult{
 		Assets:     make(map[string]string),
 		WorkDir:    workDir,
 		ProfileDir: profile.Dir,
 	}
 
+	outputExt, _, _ := strings.Cut(filter, ":")
+	mainName := "input." + outputExt
 	for _, e := range entries {
-		if e.IsDir() || e.Name() == filepath.Base(inputPath) {
+		if e.IsDir() {
 			continue
 		}
 		name := e.Name()
-		path := filepath.Join(workDir, name)
-
-		// The main output has the same base name as input
-		baseName := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(filepath.Base(inputPath)))
-		if strings.HasPrefix(name, baseName+".") && result.MainFile == "" {
+		path := filepath.Join(outputDir, name)
+		if name == mainName {
 			result.MainFile = path
 		} else {
 			result.Assets[name] = path
@@ -120,10 +127,11 @@ func (lo *LibreOffice) Convert(ctx context.Context, inputData []byte, inputExt, 
 	}
 
 	if result.MainFile == "" {
-		// Fallback: pick the first non-input file
+		// Some filters add a suffix, such as a sheet name on CSV export.
 		for _, e := range entries {
-			if !e.IsDir() && e.Name() != filepath.Base(inputPath) {
-				result.MainFile = filepath.Join(workDir, e.Name())
+			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), "."+outputExt) {
+				result.MainFile = filepath.Join(outputDir, e.Name())
+				delete(result.Assets, e.Name())
 				break
 			}
 		}
@@ -132,7 +140,10 @@ func (lo *LibreOffice) Convert(ctx context.Context, inputData []byte, inputExt, 
 	if result.MainFile == "" {
 		profile.Cleanup()
 		os.RemoveAll(workDir)
-		return nil, fmt.Errorf("soffice produced no output")
+		if stderrSnippet != "" {
+			return nil, fmt.Errorf("soffice produced no %s output: %s", outputExt, stderrSnippet)
+		}
+		return nil, fmt.Errorf("soffice produced no %s output", outputExt)
 	}
 
 	return result, nil

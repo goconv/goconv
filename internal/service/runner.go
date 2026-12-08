@@ -66,6 +66,8 @@ func (r *LocalCommandRunner) Mode() string {
 func (r *LocalCommandRunner) Run(ctx context.Context, spec CommandSpec) (*CommandResult, error) {
 	command := append([]string{spec.Bin}, spec.Args...)
 	cmd := exec.CommandContext(ctx, spec.Bin, spec.Args...)
+	setLocalCommandCancellation(cmd)
+	cmd.WaitDelay = 2 * time.Second
 	if spec.Dir != "" {
 		cmd.Dir = spec.Dir
 	}

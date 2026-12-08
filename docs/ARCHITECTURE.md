@@ -73,6 +73,11 @@ Converter selection is deterministic and driven by the source + target
 extensions. The matrix is surfaced by `GET /v1/formats` so clients can
 validate inputs without guessing.
 
+`service/category.go` owns the canonical format registry. Request validation,
+dispatch strategy (direct or HTML bridge), category summaries, and the exact
+`GET /v1/formats` response are all derived from that registry. This prevents
+the API capability list and converter routing from drifting independently.
+
 ## File staging (`service/stage.go`)
 
 A small set of helpers is used everywhere to keep output handling consistent:

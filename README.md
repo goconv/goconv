@@ -258,7 +258,7 @@ The grouped table below is a human-friendly summary of the same data.
 | JSON tabular input: `json` | `xls`, `xlsx`, `xlsm`, `ods`, `csv`, `tsv`, `html`, `pdf`, `png`, `jpg` | JSON does not bridge into Writer or Impress outputs. |
 | Slides: `ppt`, `pptx`, `odp` | `ppt`, `pptx`, `odp`, `html`, `pdf`, `png`, `jpg`, `svg`, `doc`, `docx`, `odt`, `rtf`, `txt`, `xhtml`, `md`, `epub`, `xls`, `xlsx`, `xlsm`, `ods`, `csv`, `tsv` | Includes `pptx -> pdf`, `pptx -> svg`, `pptx -> xlsx`. Same-format requests are rejected. |
 | Drawings / images: `odg`, `svg`, `png`, `jpg`, `jpeg` | `odg`, `svg`, `pdf`, `png`, `jpg`, `html` | Draw family only. Same-format requests are rejected; `jpeg` is accepted as a source alias and normalized to `jpg`. |
-| PDF: `pdf` | `png`, `jpg`, `webp`, `html` | PDF source is export-only in `/v1/convert`. Use `/v1/pdf/pages`, `/v1/pdf/split`, `/v1/pdf/merge`, `/v1/pdf/compress` for PDF-specific workflows. |
+| PDF: `pdf` | `png`, `jpg`, `html` | PDF source is export-only in `/v1/convert`. Use `/v1/pdf/pages`, `/v1/pdf/split`, `/v1/pdf/merge`, `/v1/pdf/compress` for PDF-specific workflows. |
 
 Practical rules:
 
@@ -318,6 +318,11 @@ without it the handler derives scheme/host from the incoming request.
 | `pdf_options` | no | JSON options for PDF flows |
 | `image_options` | no | JSON options for raster output |
 | `sheet` | no | JSON sheet selector for spreadsheets |
+
+JSON option objects are parsed strictly (including unknown-field checks).
+Invalid booleans, page ranges, CSV delimiter/quote values, and image modes are
+returned as `INVALID_REQUEST`. For image targets, `image_options.width` and
+`height` constrain the output while preserving its aspect ratio.
 
 Examples:
 

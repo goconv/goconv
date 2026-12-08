@@ -16,7 +16,14 @@ import (
 // resizeAndPromote decodes the rendered image, optionally resizes it to fit the
 // thumbnail constraints, and writes the final bytes into outDir as dstName.
 func resizeAndPromote(srcPath, outDir, dstName, format string, req *v1.ThumbnailRequest) (string, error) {
-	if req == nil || (req.Width <= 0 && req.Height <= 0) {
+	if req == nil {
+		return promoteFile(srcPath, outDir, dstName)
+	}
+	return resizeAndPromoteImage(srcPath, outDir, dstName, format, req.Width, req.Height)
+}
+
+func resizeAndPromoteImage(srcPath, outDir, dstName, format string, maxWidth, maxHeight int) (string, error) {
+	if maxWidth <= 0 && maxHeight <= 0 {
 		return promoteFile(srcPath, outDir, dstName)
 	}
 
@@ -25,7 +32,7 @@ func resizeAndPromote(srcPath, outDir, dstName, format string, req *v1.Thumbnail
 		return "", &ConvertError{Code: v1.ErrInternal, Msg: fmt.Sprintf("read rendered image: %v", err)}
 	}
 
-	resized, err := resizeThumbnail(data, format, req.Width, req.Height)
+	resized, err := resizeThumbnail(data, format, maxWidth, maxHeight)
 	if err != nil {
 		return "", &ConvertError{Code: v1.ErrConvertFailed, Msg: fmt.Sprintf("resize thumbnail: %v", err)}
 	}
@@ -33,6 +40,24 @@ func resizeAndPromote(srcPath, outDir, dstName, format string, req *v1.Thumbnail
 		return promoteFile(srcPath, outDir, dstName)
 	}
 	return writeBytes(outDir, dstName, resized)
+}
+
+func resizeImageFile(path, format string, maxWidth, maxHeight int) error {
+	if maxWidth <= 0 && maxHeight <= 0 {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	resized, err := resizeThumbnail(data, format, maxWidth, maxHeight)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(resized, data) {
+		return nil
+	}
+	return os.WriteFile(path, resized, 0o600)
 }
 
 func resizeThumbnail(data []byte, format string, maxWidth, maxHeight int) ([]byte, error) {

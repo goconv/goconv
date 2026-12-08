@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -114,6 +115,70 @@ func TestConvertRejectsUnknownSourceFormat(t *testing.T) {
 		t.Fatalf("Convert error = %#v, want unsupported conversion", err)
 	}
 }
+
+func TestConvertValidatesRouteBeforeCreatingOutputDirectory(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestConverterService(config.DefaultConfig())
+	outDir := t.TempDir() + "/must-not-exist"
+
+	_, err := svc.Convert(context.Background(), []byte("hello"), "note.md", &v1.ConvertRequest{TargetFormat: "xlsx"}, outDir)
+	if err == nil {
+		t.Fatal("expected unsupported conversion error")
+	}
+	if _, statErr := os.Stat(outDir); !os.IsNotExist(statErr) {
+		t.Fatalf("unsupported conversion created output directory: %v", statErr)
+	}
+}
+
+func TestConvertNormalizesExplicitFormats(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestConverterService(config.DefaultConfig())
+	_, err := svc.Convert(context.Background(), []byte("hello"), "no-extension", &v1.ConvertRequest{
+		SourceFormat: " .JPEG ",
+		TargetFormat: " .JPG ",
+	}, t.TempDir())
+	if err == nil {
+		t.Fatal("expected same-format error after alias normalization")
+	}
+	ce, ok := err.(*ConvertError)
+	if !ok || ce.Code != v1.ErrInvalidRequest {
+		t.Fatalf("Convert error = %#v, want invalid request", err)
+	}
+}
+
+func TestValidateConvertOptions(t *testing.T) {
+	t.Parallel()
+
+	index := 1
+	tests := []struct {
+		name   string
+		target string
+		req    *v1.ConvertRequest
+	}{
+		{name: "multi-character delimiter", target: "csv", req: &v1.ConvertRequest{CSVOptions: &v1.CSVOptions{Delimiter: "||"}}},
+		{name: "multi-character quote", target: "csv", req: &v1.ConvertRequest{CSVOptions: &v1.CSVOptions{Quote: "''"}}},
+		{name: "invalid encoding", target: "csv", req: &v1.ConvertRequest{CSVOptions: &v1.CSVOptions{Encoding: "utf-8"}}},
+		{name: "ambiguous sheet", target: "json", req: &v1.ConvertRequest{Sheet: &v1.SheetSelector{Name: "Sheet1", Index: &index}}},
+		{name: "negative sheet index", target: "json", req: &v1.ConvertRequest{Sheet: &v1.SheetSelector{Index: intPtr(-1)}}},
+		{name: "negative dpi", target: "png", req: &v1.ConvertRequest{ImageOptions: &v1.ImageOptions{DPI: -1}}},
+		{name: "invalid page mode", target: "png", req: &v1.ConvertRequest{ImageOptions: &v1.ImageOptions{PageMode: "tiles"}}},
+		{name: "mismatched image format", target: "png", req: &v1.ConvertRequest{ImageOptions: &v1.ImageOptions{Format: "jpg"}}},
+	}
+	for _, test := range tests {
+		test := test
+		t.Run(test.name, func(t *testing.T) {
+			err := validateConvertOptions(test.req, test.target)
+			convertErr, ok := err.(*ConvertError)
+			if err == nil || !ok || convertErr.Code != v1.ErrInvalidRequest {
+				t.Fatalf("validateConvertOptions() = %#v, want invalid request", err)
+			}
+		})
+	}
+}
+
+func intPtr(value int) *int { return &value }
 
 func TestIsImageTargetAndConvertError(t *testing.T) {
 	t.Parallel()

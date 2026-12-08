@@ -136,6 +136,65 @@ func TestConvertHandlerCSVToJSON(t *testing.T) {
 	}
 }
 
+func TestConvertHandlerRejectsMalformedJSONOptions(t *testing.T) {
+	t.Parallel()
+
+	for _, field := range []string{"csv_options", "pdf_options", "image_options", "sheet"} {
+		field := field
+		t.Run(field, func(t *testing.T) {
+			converter, cfg := newTestConverter(t)
+			h := NewConvertHandler(converter, cfg, zap.NewNop())
+			req := makeMultipartRequest(t, "/v1/convert", map[string]string{
+				"target_format": fieldTarget(field),
+				field:           "{not-json",
+			}, map[string]struct {
+				name string
+				data []byte
+			}{
+				"file": {name: "input.csv", data: []byte("name\nalice\n")},
+			})
+			w := performJSON(h.Convert, req)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400; body = %s", w.Code, w.Body.String())
+			}
+			env, _ := decodeEnvelope[map[string]any](t, w.Body)
+			if env.Code != v1.CodeFor(v1.ErrInvalidRequest) {
+				t.Fatalf("code = %d, want invalid request", env.Code)
+			}
+		})
+	}
+}
+
+func TestConvertHandlerRejectsUnknownOptionsAndInvalidBoolean(t *testing.T) {
+	t.Parallel()
+
+	tests := []map[string]string{
+		{"target_format": "json", "csv_options": `{"unknown":true}`},
+		{"target_format": "json", "bundle_assets": "sometimes"},
+	}
+	for _, fields := range tests {
+		converter, cfg := newTestConverter(t)
+		h := NewConvertHandler(converter, cfg, zap.NewNop())
+		req := makeMultipartRequest(t, "/v1/convert", fields, map[string]struct {
+			name string
+			data []byte
+		}{
+			"file": {name: "input.csv", data: []byte("name\nalice\n")},
+		})
+		w := performJSON(h.Convert, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body = %s", w.Code, w.Body.String())
+		}
+	}
+}
+
+func fieldTarget(field string) string {
+	if field == "image_options" {
+		return "png"
+	}
+	return "json"
+}
+
 func TestThumbnailHandlerSuccess(t *testing.T) {
 	t.Parallel()
 

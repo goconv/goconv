@@ -65,12 +65,27 @@ for arg in "$@"; do
 done
 printf 'gs-output' > "$out"
 `)
+	pandocBin := writeExecutable(t, tmpDir, "pandoc", `#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ -n "$out" ]; then
+  printf 'pandoc-file-output' > "$out"
+else
+  printf 'pandoc-stream-output'
+fi
+`)
 
 	cfg := config.DefaultConfig()
 	cfg.Set("libreoffice.bin", sofficeBin)
 	cfg.Set("pdftools.pdftoppm_bin", pdftoppmBin)
 	cfg.Set("pdftools.pdftohtml_bin", pdftohtmlBin)
 	cfg.Set("pdftools.ghostscript_bin", gsBin)
+	cfg.Set("pandoc.bin", pandocBin)
 	cfg.Set("libreoffice.tmp_dir", tmpDir)
 	cfg.Set("libreoffice.exec_timeout", 5*time.Second)
 	svc := NewConverterService(cfg, zap.NewNop())
@@ -145,6 +160,51 @@ printf 'gs-output' > "$out"
 	}
 	if drawHTMLResult.Format != "html" || readFileStr(t, drawHTMLResult.Path) != "<html>converted</html>" {
 		t.Fatalf("unexpected draw html result: %+v", drawHTMLResult)
+	}
+
+	impressOut := filepath.Join(outRoot, "impress")
+	impressResult, err := svc.Convert(context.Background(), []byte("fake-pptx"), "slides.pptx", &v1.ConvertRequest{TargetFormat: "odp"}, impressOut)
+	if err != nil {
+		t.Fatalf("impress Convert: %v", err)
+	}
+	if impressResult.Format != "odp" || readFileStr(t, impressResult.Path) != "converted-odp" {
+		t.Fatalf("unexpected impress result: %+v", impressResult)
+	}
+
+	impressToCalcOut := filepath.Join(outRoot, "impress-to-calc")
+	impressToCalcResult, err := svc.Convert(context.Background(), []byte("fake-pptx"), "slides.pptx", &v1.ConvertRequest{TargetFormat: "xlsx"}, impressToCalcOut)
+	if err != nil {
+		t.Fatalf("impress -> calc Convert: %v", err)
+	}
+	if impressToCalcResult.Format != "xlsx" || readFileStr(t, impressToCalcResult.Path) != "converted-xlsx" {
+		t.Fatalf("unexpected impress -> calc result: %+v", impressToCalcResult)
+	}
+
+	markdownOut := filepath.Join(outRoot, "markdown")
+	markdownResult, err := svc.Convert(context.Background(), []byte("# title"), "note.md", &v1.ConvertRequest{TargetFormat: "docx"}, markdownOut)
+	if err != nil {
+		t.Fatalf("markdown Convert: %v", err)
+	}
+	if markdownResult.Format != "docx" || readFileStr(t, markdownResult.Path) != "pandoc-file-output" {
+		t.Fatalf("unexpected markdown result: %+v", markdownResult)
+	}
+
+	writerToMarkdownOut := filepath.Join(outRoot, "writer-to-markdown")
+	writerToMarkdownResult, err := svc.Convert(context.Background(), []byte("fake-docx"), "note.docx", &v1.ConvertRequest{TargetFormat: "md"}, writerToMarkdownOut)
+	if err != nil {
+		t.Fatalf("writer -> markdown Convert: %v", err)
+	}
+	if writerToMarkdownResult.Format != "md" || readFileStr(t, writerToMarkdownResult.Path) != "pandoc-stream-output" {
+		t.Fatalf("unexpected writer -> markdown result: %+v", writerToMarkdownResult)
+	}
+
+	markdownThumbnailOut := filepath.Join(outRoot, "markdown-thumbnail")
+	markdownThumbnail, err := svc.Thumbnail(context.Background(), []byte("# title"), "note.md", &v1.ThumbnailRequest{Format: "png"}, markdownThumbnailOut)
+	if err != nil {
+		t.Fatalf("markdown Thumbnail: %v", err)
+	}
+	if markdownThumbnail.Format != "png" || readFileStr(t, markdownThumbnail.Path) != "rendered-page" {
+		t.Fatalf("unexpected markdown thumbnail: %+v", markdownThumbnail)
 	}
 }
 
@@ -239,7 +299,7 @@ fi
 	firstOutDir := filepath.Join(tmpDir, "writer-png-first")
 	firstResult, err := svc.Convert(context.Background(), []byte("fake-docx"), "doc.docx", &v1.ConvertRequest{
 		TargetFormat: "png",
-		ImageOptions: &v1.ImageOptions{PageMode: "first"},
+		ImageOptions: &v1.ImageOptions{PageMode: "first", Width: 20},
 	}, firstOutDir)
 	if err != nil {
 		t.Fatalf("writer -> png first Convert: %v", err)
@@ -249,6 +309,10 @@ fi
 	}
 	if len(firstResult.Assets) != 0 {
 		t.Fatalf("first-only assets = %d, want 0", len(firstResult.Assets))
+	}
+	w, h = readPNGSize(t, firstResult.Path)
+	if w != 20 || h != 10 {
+		t.Fatalf("resized first-page PNG size = %dx%d, want 20x10", w, h)
 	}
 }
 

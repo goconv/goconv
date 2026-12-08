@@ -35,6 +35,7 @@ printf 'asset-data' > "$(dirname "$out")/output-1_1.png"
 out=""
 for arg in "$@"; do
   case "$arg" in
+    -dNODISPLAY) printf '3\n'; exit 0 ;;
     -sOutputFile=*) out="${arg#-sOutputFile=}" ;;
   esac
 done
@@ -156,4 +157,16 @@ func TestPDFToolsCompressRejectsInvalidQuality(t *testing.T) {
 		t.Fatal("expected invalid quality error")
 	}
 	assertContains(t, err.Error(), "invalid quality")
+}
+
+func TestPDFToolsRejectsUnsupportedRenderFormat(t *testing.T) {
+	t.Parallel()
+
+	tools := NewPDFTools(filepath.Join(t.TempDir(), "pdftoppm"), filepath.Join(t.TempDir(), "pdftohtml"), filepath.Join(t.TempDir(), "gs"), 150, t.TempDir(), NewLocalCommandRunner(), zap.NewNop())
+	if _, err := tools.RenderPages(context.Background(), []byte("pdf"), []int{1}, 150, "webp", t.TempDir()); err == nil {
+		t.Fatal("RenderPages accepted unsupported webp format")
+	}
+	if _, err := tools.RenderAllPages(context.Background(), []byte("pdf"), 150, "gif", t.TempDir()); err == nil {
+		t.Fatal("RenderAllPages accepted unsupported gif format")
+	}
 }

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +14,7 @@ import (
 // convertPDF handles PDF as source format.
 func (s *ConverterService) convertPDF(ctx context.Context, fileData []byte, source, target string, req *v1.ConvertRequest, outDir, stem string) (*v1.ConvertResult, error) {
 	switch target {
-	case "png", "jpg", "jpeg", "webp":
+	case "png", "jpg":
 		return s.renderPDFAsImages(ctx, fileData, target, req, outDir, stem)
 
 	case "html":
@@ -65,6 +67,27 @@ func (s *ConverterService) pdfToHTML(ctx context.Context, fileData []byte, outDi
 
 // PDFPages renders specific pages of a PDF into outDir.
 func (s *ConverterService) PDFPages(ctx context.Context, fileData []byte, req *v1.PDFPagesRequest, outDir string) ([]v1.Asset, error) {
+	if req == nil {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "pdf pages request is required"}
+	}
+	format, err := normalizeRenderFormat(req.Format)
+	if err != nil {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: err.Error()}
+	}
+	if req.DPI < 0 {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "dpi cannot be negative"}
+	}
+	spec := strings.TrimSpace(req.Pages)
+	var pages []int
+	if spec != "" && spec != "all" {
+		pages, err = ParsePagesStrict(spec, 0)
+		if err != nil || len(pages) == 0 {
+			if err == nil {
+				err = fmt.Errorf("no pages selected")
+			}
+			return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: err.Error()}
+		}
+	}
 	if err := ensureDir(outDir); err != nil {
 		return nil, &ConvertError{Code: v1.ErrInternal, Msg: err.Error()}
 	}
@@ -77,31 +100,40 @@ func (s *ConverterService) PDFPages(ctx context.Context, fileData []byte, req *v
 	if dpi == 0 {
 		dpi = s.cfg.GetInt("pdftools.default_image_dpi")
 	}
-	format := req.Format
-	if format == "" {
-		format = "png"
-	}
-
-	spec := strings.TrimSpace(req.Pages)
 	var assets []Asset
-	var err error
+	var renderErr error
 	if spec == "" || spec == "all" {
-		assets, err = s.pdfTool.RenderAllPages(ctx, fileData, dpi, format, outDir)
+		assets, renderErr = s.pdfTool.RenderAllPages(ctx, fileData, dpi, format, outDir)
 	} else {
-		pages := ParsePages(spec, 0)
-		if len(pages) == 0 {
-			return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "no pages to render"}
-		}
-		assets, err = s.pdfTool.RenderPages(ctx, fileData, pages, dpi, format, outDir)
+		assets, renderErr = s.pdfTool.RenderPages(ctx, fileData, pages, dpi, format, outDir)
 	}
-	if err != nil {
-		return nil, &ConvertError{Code: v1.ErrConvertFailed, Msg: err.Error()}
+	if renderErr != nil {
+		if errors.Is(renderErr, errPDFPageOutOfRange) {
+			return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: renderErr.Error()}
+		}
+		return nil, &ConvertError{Code: v1.ErrConvertFailed, Msg: renderErr.Error()}
+	}
+	if len(assets) == 0 {
+		return nil, &ConvertError{Code: v1.ErrConvertFailed, Msg: "no PDF pages were rendered"}
 	}
 	return toV1Assets(assets), nil
 }
 
 // PDFSplit splits a PDF by page ranges into outDir.
 func (s *ConverterService) PDFSplit(ctx context.Context, fileData []byte, req *v1.PDFSplitRequest, outDir string) ([]v1.Asset, error) {
+	if req == nil || strings.TrimSpace(req.Ranges) == "" {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "pdf split ranges are required"}
+	}
+	for _, pageRange := range strings.Split(req.Ranges, ",") {
+		pageRange = strings.TrimSpace(pageRange)
+		pages, err := ParsePagesStrict(pageRange, 0)
+		if err != nil || len(pages) == 0 {
+			if err == nil {
+				err = fmt.Errorf("empty page range")
+			}
+			return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "invalid pdf split range: " + err.Error()}
+		}
+	}
 	if err := ensureDir(outDir); err != nil {
 		return nil, &ConvertError{Code: v1.ErrInternal, Msg: err.Error()}
 	}
@@ -112,13 +144,23 @@ func (s *ConverterService) PDFSplit(ctx context.Context, fileData []byte, req *v
 
 	assets, err := s.pdfTool.SplitPDF(ctx, fileData, req.Ranges, outDir)
 	if err != nil {
+		var conversionErr *ConvertError
+		if errors.As(err, &conversionErr) {
+			return nil, conversionErr
+		}
 		return nil, &ConvertError{Code: v1.ErrConvertFailed, Msg: err.Error()}
+	}
+	if len(assets) == 0 {
+		return nil, &ConvertError{Code: v1.ErrConvertFailed, Msg: "no PDF files were split"}
 	}
 	return toV1Assets(assets), nil
 }
 
 // PDFMerge merges multiple PDF files into outDir, returning the final asset.
 func (s *ConverterService) PDFMerge(ctx context.Context, pdfDatas [][]byte, outDir, outName string) (*v1.Asset, error) {
+	if len(pdfDatas) < 2 {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "at least two PDF files are required"}
+	}
 	if err := ensureDir(outDir); err != nil {
 		return nil, &ConvertError{Code: v1.ErrInternal, Msg: err.Error()}
 	}
@@ -140,6 +182,10 @@ func (s *ConverterService) PDFMerge(ctx context.Context, pdfDatas [][]byte, outD
 
 // PDFCompress compresses a PDF into outDir, returning the final asset.
 func (s *ConverterService) PDFCompress(ctx context.Context, fileData []byte, quality, outDir, outName string) (*v1.Asset, error) {
+	quality = strings.ToLower(strings.TrimSpace(quality))
+	if quality != "" && quality != "screen" && quality != "ebook" && quality != "printer" && quality != "prepress" {
+		return nil, &ConvertError{Code: v1.ErrInvalidRequest, Msg: "invalid PDF compression quality"}
+	}
 	if err := ensureDir(outDir); err != nil {
 		return nil, &ConvertError{Code: v1.ErrInternal, Msg: err.Error()}
 	}

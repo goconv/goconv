@@ -87,7 +87,7 @@ How to read it:
   appear with narrower target lists in `formats[]`.
 - **Draw/image formats are not bridged into office families**. `png`, `jpg`,
   `jpeg`, `svg`, and `odg` stay within draw/image/pdf/html targets.
-- **PDF input only converts to `png`, `jpg`, `webp`, or `html`** in
+- **PDF input only converts to `png`, `jpg`, or `html`** in
   `/v1/convert`; use the dedicated `/v1/pdf/*` endpoints for split, merge,
   compression, and page rendering workflows.
 
@@ -119,6 +119,15 @@ Form fields:
 | `pdf_options` | JSON | no | See `api/v1.PDFOptions` |
 | `image_options` | JSON | no | See `api/v1.ImageOptions` |
 | `sheet` | JSON | no | See `api/v1.SheetSelector` |
+
+Option payloads are decoded strictly: malformed JSON, unknown fields, an
+invalid boolean, multi-character CSV delimiter/quote values, conflicting sheet
+name/index selectors, and invalid image page modes are rejected as
+`INVALID_REQUEST` instead of being ignored. `image_options.width` and
+`image_options.height` are maximum output bounds and preserve aspect ratio;
+`image_options.format`, when present, must match the image `target_format`.
+Page selections use `1,3,5-7` syntax, reject malformed tokens, de-duplicate
+pages, and are capped at 1,000 pages per request.
 
 Response:
 
@@ -170,7 +179,7 @@ Render specific PDF pages to images.
 | --- | --- | --- |
 | `file` | yes | Source PDF |
 | `pages` | yes | Comma-separated page list, e.g. `1,3,5-7` |
-| `format` | no | `png` / `jpg` / `webp` |
+| `format` | no | `png` / `jpg` |
 | `dpi` | no | Default `pdftools.default_image_dpi` |
 
 Returns `{ "url": "http://.../v1/outputs/<job>/<first-file>", "assets": [{name, content_type, url}, ...] }`.

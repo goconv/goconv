@@ -114,6 +114,7 @@ printf '<html>converted</html>' > "$out"
 out=""
 for arg in "$@"; do
   case "$arg" in
+    -dNODISPLAY) printf '3\n'; exit 0 ;;
     -sOutputFile=*) out="${arg#-sOutputFile=}" ;;
   esac
 done

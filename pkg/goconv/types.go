@@ -97,10 +97,11 @@ type PDFOptions struct {
 }
 
 type ImageOptions struct {
-	Format string `json:"format,omitempty"`
-	DPI    int    `json:"dpi,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
+	Format   string `json:"format,omitempty"`
+	DPI      int    `json:"dpi,omitempty"`
+	Width    int    `json:"width,omitempty"`
+	Height   int    `json:"height,omitempty"`
+	PageMode string `json:"page_mode,omitempty"`
 }
 
 type SheetSelector struct {
@@ -268,8 +269,9 @@ type SourceFormatInfo struct {
 
 // TargetsFor returns the exact targets for a single source format.
 func (f FormatsInfo) TargetsFor(source string) []string {
+	source = normalizeFormat(source)
 	for _, format := range f.Formats {
-		if format.Source == source {
+		if normalizeFormat(format.Source) == source {
 			return append([]string(nil), format.Targets...)
 		}
 	}
@@ -278,12 +280,21 @@ func (f FormatsInfo) TargetsFor(source string) []string {
 
 // Supports reports whether the exact source->target pair is available.
 func (f FormatsInfo) Supports(source, target string) bool {
+	target = normalizeFormat(target)
 	for _, candidate := range f.TargetsFor(source) {
-		if candidate == target {
+		if normalizeFormat(candidate) == target {
 			return true
 		}
 	}
 	return false
+}
+
+func normalizeFormat(format string) string {
+	format = strings.TrimLeft(strings.ToLower(strings.TrimSpace(format)), ".")
+	if format == "jpeg" {
+		return "jpg"
+	}
+	return format
 }
 
 // ErrorResponse is the error body returned by goconv.

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"strconv"
@@ -41,23 +42,24 @@ func formValue(c *gin.Context, keys ...string) string {
 	return ""
 }
 
-func formBool(c *gin.Context, defaultValue bool, keys ...string) bool {
+func formBool(c *gin.Context, defaultValue bool, keys ...string) (bool, error) {
 	for _, key := range keys {
 		value := strings.TrimSpace(c.PostForm(key))
 		if value == "" {
 			continue
 		}
 		if parsed, err := strconv.ParseBool(value); err == nil {
-			return parsed
+			return parsed, nil
 		}
 		switch strings.ToLower(value) {
 		case "on", "yes", "y":
-			return true
+			return true, nil
 		case "off", "no", "n":
-			return false
+			return false, nil
 		}
+		return false, fmt.Errorf("%s must be a boolean", key)
 	}
-	return defaultValue
+	return defaultValue, nil
 }
 
 func uploadedFile(c *gin.Context) (multipart.File, *multipart.FileHeader, error) {

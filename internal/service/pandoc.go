@@ -47,8 +47,12 @@ func (p *PandocConverter) Convert(ctx context.Context, inputData []byte, source,
 		return p.mdToFile(ctx, inputData, target, outDir, stem)
 	case source == "md" && target == "rtf":
 		return p.mdToFile(ctx, inputData, target, outDir, stem)
+	case source == "html" && target == "pptx":
+		return p.convertToFile(ctx, inputData, "html", target, outDir, stem)
 	case source == "md" && target == "txt":
-		return p.mdToPlain(ctx, inputData, outDir, stem)
+		return p.toPlain(ctx, inputData, "markdown", outDir, stem)
+	case source == "html" && target == "txt":
+		return p.toPlain(ctx, inputData, "html", outDir, stem)
 	default:
 		return nil, &ConvertError{Code: v1.ErrUnsupportedConversion, Msg: fmt.Sprintf("pandoc cannot convert %s → %s", source, target)}
 	}
@@ -72,6 +76,10 @@ func (p *PandocConverter) mdToHTML(ctx context.Context, data []byte, outDir, ste
 }
 
 func (p *PandocConverter) mdToFile(ctx context.Context, data []byte, target, outDir, stem string) (*v1.ConvertResult, error) {
+	return p.convertToFile(ctx, data, "markdown", target, outDir, stem)
+}
+
+func (p *PandocConverter) convertToFile(ctx context.Context, data []byte, source, target, outDir, stem string) (*v1.ConvertResult, error) {
 	workDir, err := NewWorkDir(p.tmpDir)
 	if err != nil {
 		return nil, &ConvertError{Code: v1.ErrInternal, Msg: err.Error()}
@@ -79,7 +87,11 @@ func (p *PandocConverter) mdToFile(ctx context.Context, data []byte, target, out
 	defer mustRemoveAll(workDir)
 
 	outPath := filepath.Join(workDir, "output."+target)
-	if err := p.runWithOutput(ctx, data, outPath, "-f", "markdown", "-t", target, "-o", outPath); err != nil {
+	args := []string{"-f", source, "-t", target, "-o", outPath}
+	if target == "rtf" {
+		args = append(args, "--standalone")
+	}
+	if err := p.runWithOutput(ctx, data, outPath, args...); err != nil {
 		return nil, err
 	}
 
@@ -203,8 +215,8 @@ func (p *PandocConverter) docxToMd(ctx context.Context, data []byte, outDir, ste
 	return result, nil
 }
 
-func (p *PandocConverter) mdToPlain(ctx context.Context, data []byte, outDir, stem string) (*v1.ConvertResult, error) {
-	out, err := p.runStdin(ctx, data, "-f", "markdown", "-t", "plain")
+func (p *PandocConverter) toPlain(ctx context.Context, data []byte, source, outDir, stem string) (*v1.ConvertResult, error) {
+	out, err := p.runStdin(ctx, data, "-f", source, "-t", "plain")
 	if err != nil {
 		return nil, err
 	}

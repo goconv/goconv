@@ -12,7 +12,7 @@ var writerFilters = map[string]string{
 	"html":  "html:HTML (StarWriter)",
 	"xhtml": "xhtml",
 	"pdf":   "pdf",
-	"epub":  "epub",
+	"epub":  "epub:EPUB",
 	"png":   "png",
 	"jpg":   "jpeg_Export",
 }
@@ -33,16 +33,16 @@ var impressFilters = map[string]string{
 	"pptx": "pptx:Impress Office Open XML",
 	"ppt":  "ppt:MS PowerPoint 97",
 	"odp":  "odp",
-	"html": "impress_html_Export",
+	"html": "html",
 	"pdf":  "pdf",
 	"png":  "png",
 	"jpg":  "jpeg_Export",
-	"svg":  "impress_svg_Export",
+	"svg":  "svg:impress_svg_Export",
 }
 
 var drawFilters = map[string]string{
 	"odg": "odg",
-	"svg": "draw_svg_Export",
+	"svg": "svg:draw_svg_Export",
 	"pdf": "pdf",
 	"png": "png",
 	"jpg": "jpeg_Export",

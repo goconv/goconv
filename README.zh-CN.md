@@ -227,7 +227,7 @@ Swagger UI（默认本地配置）：
 | JSON 表格输入：`json` | `xls`, `xlsx`, `xlsm`, `ods`, `csv`, `tsv`, `html`, `pdf`, `png`, `jpg` | JSON 不桥接到 Writer / Impress 输出。 |
 | 幻灯片：`ppt`, `pptx`, `odp` | `ppt`, `pptx`, `odp`, `html`, `pdf`, `png`, `jpg`, `svg`, `doc`, `docx`, `odt`, `rtf`, `txt`, `xhtml`, `md`, `epub`, `xls`, `xlsx`, `xlsm`, `ods`, `csv`, `tsv` | 包含 `pptx -> pdf`、`pptx -> svg`、`pptx -> xlsx`；同格式请求会被拒绝。 |
 | 绘图 / 图片：`odg`, `svg`, `png`, `jpg`, `jpeg` | `odg`, `svg`, `pdf`, `png`, `jpg`, `html` | Draw 类，仅支持绘图 / 图片 / PDF / HTML 方向；同格式请求会被拒绝，`jpeg` 作为输入会被规范化为 `jpg`。 |
-| PDF：`pdf` | `png`, `jpg`, `webp`, `html` | `/v1/convert` 中的 PDF 输入只支持导出；若要分页渲染、拆分、合并、压缩，请用 `/v1/pdf/pages`、`/v1/pdf/split`、`/v1/pdf/merge`、`/v1/pdf/compress`。 |
+| PDF：`pdf` | `png`, `jpg`, `html` | `/v1/convert` 中的 PDF 输入只支持导出；若要分页渲染、拆分、合并、压缩，请用 `/v1/pdf/pages`、`/v1/pdf/split`、`/v1/pdf/merge`、`/v1/pdf/compress`。 |
 
 几个实用判断规则：
 
@@ -277,6 +277,10 @@ Swagger UI（默认本地配置）：
 | `pdf_options` | 否 | PDF 渲染/导出的 JSON 选项 |
 | `image_options` | 否 | 图片渲染的 JSON 选项 |
 | `sheet` | 否 | 表格的工作表选择器 JSON |
+
+所有 JSON 选项都会严格解析（包括未知字段检查）。非法布尔值、页码范围、CSV
+分隔符/引号和图片模式会返回 `INVALID_REQUEST`。图片目标可通过
+`image_options.width` / `height` 按原始宽高比限制输出尺寸。
 
 常见示例：
 

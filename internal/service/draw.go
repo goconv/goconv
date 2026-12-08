@@ -7,12 +7,8 @@ import (
 	v1 "github.com/goconv/goconv/api/v1"
 )
 
-var drawTargets = map[string]bool{
-	"odg": true, "svg": true, "pdf": true, "png": true, "jpg": true, "jpeg": true, "html": true,
-}
-
 func (s *ConverterService) convertDraw(ctx context.Context, fileData []byte, source, target string, req *v1.ConvertRequest, outDir, stem string) (*v1.ConvertResult, error) {
-	if !drawTargets[target] {
+	if !hasDirectTarget(CategoryDraw, target) {
 		return nil, &ConvertError{Code: v1.ErrUnsupportedConversion, Msg: "draw cannot convert to " + target}
 	}
 

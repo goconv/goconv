@@ -40,3 +40,22 @@ func TestBuildTSVFilterAndIsCSVTarget(t *testing.T) {
 		t.Fatal("IsCSVTarget returned unexpected result")
 	}
 }
+
+func TestLibreOfficeFilterMatrix(t *testing.T) {
+	t.Parallel()
+
+	want := map[Category][]string{
+		CategoryWriter:  {"docx", "doc", "odt", "rtf", "txt", "html", "xhtml", "pdf", "epub", "png", "jpg"},
+		CategoryCalc:    {"xlsx", "xls", "xlsm", "ods", "html", "pdf", "png", "jpg"},
+		CategoryImpress: {"pptx", "ppt", "odp", "html", "pdf", "png", "jpg", "svg"},
+		CategoryDraw:    {"odg", "svg", "pdf", "png", "jpg"},
+	}
+	for category, targets := range want {
+		for _, target := range targets {
+			filter, ok := GetFilter(category, target)
+			if !ok || filter == "" {
+				t.Errorf("GetFilter(%q, %q) = (%q, %v), want a filter", category, target, filter, ok)
+			}
+		}
+	}
+}

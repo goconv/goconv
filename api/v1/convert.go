@@ -29,8 +29,10 @@ type PDFOptions struct {
 type ImageOptions struct {
 	Format string `json:"format,omitempty"`
 	DPI    int    `json:"dpi,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
+	// Width and Height are optional maximum output bounds. Images are never
+	// upscaled and their original aspect ratio is preserved.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
 	// PageMode controls how multi-page sources are rasterised:
 	//   - "" or "long": stitch all pages vertically into one long image (default)
 	//   - "split":      return one image per page (page 1 as primary, rest as assets)

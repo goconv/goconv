@@ -3,7 +3,10 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"strings"
 
 	v1 "github.com/goconv/goconv/api/v1"
 	"github.com/goconv/goconv/internal/service"
@@ -107,35 +110,48 @@ func (h *ConvertHandler) Convert(c *gin.Context) {
 		return
 	}
 
+	bundleAssets, err := formBool(c, true, "bundle_assets", "bundleAssets")
+	if err != nil {
+		respondError(c, v1.ErrInvalidRequest, err.Error(), "")
+		return
+	}
 	req := &v1.ConvertRequest{
 		SourceFormat: formValue(c, "source_format", "sourceFormat"),
 		TargetFormat: targetFormat,
-		BundleAssets: formBool(c, true, "bundle_assets", "bundleAssets"),
+		BundleAssets: bundleAssets,
 	}
 
 	if csvOpt := formValue(c, "csv_options", "csvOptions"); csvOpt != "" {
 		var opts v1.CSVOptions
-		if err := json.Unmarshal([]byte(csvOpt), &opts); err == nil {
-			req.CSVOptions = &opts
+		if err := decodeJSONOption(csvOpt, &opts); err != nil {
+			respondError(c, v1.ErrInvalidRequest, fmt.Sprintf("invalid csv_options: %v", err), "")
+			return
 		}
+		req.CSVOptions = &opts
 	}
 	if pdfOpt := formValue(c, "pdf_options", "pdfOptions"); pdfOpt != "" {
 		var opts v1.PDFOptions
-		if err := json.Unmarshal([]byte(pdfOpt), &opts); err == nil {
-			req.PDFOptions = &opts
+		if err := decodeJSONOption(pdfOpt, &opts); err != nil {
+			respondError(c, v1.ErrInvalidRequest, fmt.Sprintf("invalid pdf_options: %v", err), "")
+			return
 		}
+		req.PDFOptions = &opts
 	}
 	if imgOpt := formValue(c, "image_options", "imageOptions"); imgOpt != "" {
 		var opts v1.ImageOptions
-		if err := json.Unmarshal([]byte(imgOpt), &opts); err == nil {
-			req.ImageOptions = &opts
+		if err := decodeJSONOption(imgOpt, &opts); err != nil {
+			respondError(c, v1.ErrInvalidRequest, fmt.Sprintf("invalid image_options: %v", err), "")
+			return
 		}
+		req.ImageOptions = &opts
 	}
 	if sheetOpt := formValue(c, "sheet", "sheetSelector"); sheetOpt != "" {
 		var opts v1.SheetSelector
-		if err := json.Unmarshal([]byte(sheetOpt), &opts); err == nil {
-			req.Sheet = &opts
+		if err := decodeJSONOption(sheetOpt, &opts); err != nil {
+			respondError(c, v1.ErrInvalidRequest, fmt.Sprintf("invalid sheet: %v", err), "")
+			return
 		}
+		req.Sheet = &opts
 	}
 
 	jobDir, _, err := newJobDir(h.cfg)
@@ -157,6 +173,25 @@ func (h *ConvertHandler) Convert(c *gin.Context) {
 		Assets:      assetResponses(c, h.cfg, result.Assets),
 		Meta:        result.Meta,
 	})
+}
+
+func decodeJSONOption(raw string, destination any) error {
+	if strings.TrimSpace(raw) == "null" {
+		return errors.New("option value must be a JSON object")
+	}
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return errors.New("multiple JSON values are not allowed")
+		}
+		return err
+	}
+	return nil
 }
 
 func handleConvertError(c *gin.Context, err error) {

@@ -372,16 +372,45 @@ func (c *HTTPClient) doRequestWithRetry(ctx context.Context, method, path, conte
 		return c.doRequestWithRetry(ctx, method, path, contentType, bodyFn, dest, retriesLeft-1)
 	}
 
-	if err := decodeStatusError(resp.StatusCode, respBody); err != nil {
+	return decodeAPIResponse(resp.StatusCode, respBody, dest)
+}
+
+type apiEnvelope struct {
+	Code    *int            `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
+}
+
+func (e apiEnvelope) responseError() *ErrorResponse {
+	result := &ErrorResponse{Code: strconv.Itoa(*e.Code), Message: e.Message}
+	var details struct {
+		Stderr string `json:"stderr"`
+	}
+	if json.Unmarshal(e.Data, &details) == nil {
+		result.Stderr = details.Stderr
+	}
+	return result
+}
+
+func decodeAPIResponse(statusCode int, body []byte, dest interface{}) error {
+	if err := decodeStatusError(statusCode, body); err != nil {
 		return err
 	}
-
+	var envelope apiEnvelope
+	if json.Unmarshal(body, &envelope) == nil && envelope.Code != nil {
+		if *envelope.Code != 0 {
+			return envelope.responseError()
+		}
+		if dest != nil && (len(envelope.Data) == 0 || bytes.Equal(envelope.Data, []byte("null"))) {
+			return fmt.Errorf("decode response: missing result data")
+		}
+		body = envelope.Data
+	}
 	if dest != nil {
-		if err := json.Unmarshal(respBody, dest); err != nil {
+		if err := json.Unmarshal(body, dest); err != nil {
 			return fmt.Errorf("decode response: %w", err)
 		}
 	}
-
 	return nil
 }
 
@@ -392,6 +421,10 @@ func decodeStatusError(statusCode int, respBody []byte) error {
 	var errResp ErrorResponse
 	if json.Unmarshal(respBody, &errResp) == nil && errResp.Code != "" {
 		return &errResp
+	}
+	var envelope apiEnvelope
+	if json.Unmarshal(respBody, &envelope) == nil && envelope.Code != nil {
+		return envelope.responseError()
 	}
 	return fmt.Errorf("goconv error %d: %s", statusCode, string(respBody))
 }
